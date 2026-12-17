@@ -5,9 +5,11 @@ x-funkwhale-env: &funkwhale-env
   FUNKWHALE_PROTOCOL: ${FUNKWHALE_PROTOCOL:-http}
   DJANGO_SETTINGS_MODULE: config.settings.production
   DJANGO_SECRET_KEY: ${APP_FUNKWHALE_SECRET_KEY}
-  DATABASE_URL: "postgresql://funkwhale:${APP_FUNKWHALE_DB_PASSWORD}@postgres:5432/funkwhale"
-  CACHE_URL: "redis://redis:6379/0"
-  CELERY_BROKER_URL: "redis://redis:6379/0"
+  # Use unique Umbrel container names for runtime hostnames; all apps share
+  # umbrel_main_network and bare service names can resolve to another app.
+  DATABASE_URL: "postgresql://funkwhale:${APP_FUNKWHALE_DB_PASSWORD}@cas-funkwhale_postgres_1:5432/funkwhale"
+  CACHE_URL: "redis://cas-funkwhale_redis_1:6379/0"
+  CELERY_BROKER_URL: "redis://cas-funkwhale_redis_1:6379/0"
   FUNKWHALE_API_PORT: "5000"
   FUNKWHALE_WEB_WORKERS: "2"
   MEDIA_ROOT: /srv/funkwhale/data/media
@@ -15,7 +17,7 @@ x-funkwhale-env: &funkwhale-env
   MUSIC_DIRECTORY_PATH: /music
   MUSIC_DIRECTORY_SERVE_PATH: /music
   REVERSE_PROXY_TYPE: nginx
-  FUNKWHALE_SPA_HTML_ROOT: http://front/
+  FUNKWHALE_SPA_HTML_ROOT: http://cas-funkwhale_front_1/
   DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1${APP_FUNKWHALE_LOCAL_IPS:+,${APP_FUNKWHALE_LOCAL_IPS}},${DEVICE_DOMAIN_NAME},${DEVICE_HOSTNAME}"
   ACCOUNT_EMAIL_VERIFICATION_ENFORCE: "false"
   EMAIL_CONFIG: consolemail://
@@ -166,7 +168,7 @@ services:
     environment:
       FUNKWHALE_HOSTNAME: ${FUNKWHALE_HOSTNAME:-${DEVICE_DOMAIN_NAME}:${APP_PROXY_PORT}}
       FUNKWHALE_PROTOCOL: ${FUNKWHALE_PROTOCOL:-http}
-      FUNKWHALE_API_HOST: api
+      FUNKWHALE_API_HOST: cas-funkwhale_api_1
       FUNKWHALE_API_PORT: "5000"
       MEDIA_ROOT: /srv/funkwhale/data/media
       MUSIC_DIRECTORY_PATH: /music
