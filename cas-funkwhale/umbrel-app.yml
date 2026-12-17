@@ -29,7 +29,7 @@ environment:
     services:
       - api
     note: >-
-      Optional. Comma-separated additional hostnames or IPs that should be accepted, such as Tailscale MagicDNS names or LAN/Tailscale IPs. Include :port when the address uses a non-default port, for example your-device.tailnet.ts.net:30015. No spaces. Leave empty for the local defaults.
+      Optional. Comma-separated additional hostnames or IPs that should be accepted, such as Tailscale MagicDNS names or LAN/Tailscale IPs, without http:// or https://. Include :port when the address uses a non-default port, for example your-device.tailnet.ts.net:30015. No spaces. Leave empty for the local defaults.
 category: media
 name: Funkwhale
 version: "2.0.18"
@@ -39,7 +39,7 @@ description: >-
   First launch: open Funkwhale from Umbrel and sign in with the account shown in Umbrel (username umbrel and the app password). The database, static files and admin account are created automatically on first start, which can take a minute.
 
 
-  Accessing over a custom domain or Tailscale? Before first launch, open Funkwhale's app settings and set FUNKWHALE_HOSTNAME to the address users will open (for example funkwhale.example.com or your-device.tailnet.ts.net:30015) and set FUNKWHALE_PROTOCOL to https when using HTTPS. The hostname becomes part of the pod's identity and changing it later breaks federation. Use FUNKWHALE_EXTRA_ALLOWED_HOSTS for extra comma-separated addresses (include :port for non-default ports). The default local address is http://umbrel.local:30015.
+  Accessing over a custom domain or Tailscale? Before first launch, open Funkwhale's app settings and set FUNKWHALE_HOSTNAME to the hostname users will open WITHOUT http:// or https:// (for example funkwhale.example.com or your-device.tailnet.ts.net:30015) and set FUNKWHALE_PROTOCOL to https when using HTTPS. The hostname becomes part of the pod's identity and changing it later breaks federation. Use FUNKWHALE_EXTRA_ALLOWED_HOSTS for extra comma-separated hostnames without http:// or https:// (include :port for non-default ports). The default local address is http://umbrel.local:30015.
 
 
   Upload music through the Funkwhale web interface. Funkwhale's own login protects the app, and Umbrel login stays enabled by default while federation and Subsonic endpoints are reachable for clients.

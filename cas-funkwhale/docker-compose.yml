@@ -6,8 +6,8 @@ x-funkwhale-env: &funkwhale-env
   DJANGO_SETTINGS_MODULE: config.settings.production
   DJANGO_SECRET_KEY: ${APP_FUNKWHALE_SECRET_KEY}
   DATABASE_URL: "postgresql://funkwhale:${APP_FUNKWHALE_DB_PASSWORD}@postgres:5432/funkwhale"
-  CACHE_URL: "redis://:${APP_FUNKWHALE_REDIS_PASSWORD}@redis:6379/0"
-  CELERY_BROKER_URL: "redis://:${APP_FUNKWHALE_REDIS_PASSWORD}@redis:6379/0"
+  CACHE_URL: "redis://redis:6379/0"
+  CELERY_BROKER_URL: "redis://redis:6379/0"
   FUNKWHALE_API_PORT: "5000"
   FUNKWHALE_WEB_WORKERS: "2"
   MEDIA_ROOT: /srv/funkwhale/data/media
@@ -49,13 +49,10 @@ services:
     image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     user: "1000:1000"
     restart: on-failure
-    environment:
-      APP_FUNKWHALE_REDIS_PASSWORD: ${APP_FUNKWHALE_REDIS_PASSWORD}
-    command: ["redis-server", "--requirepass", "${APP_FUNKWHALE_REDIS_PASSWORD}"]
     volumes:
       - ${APP_DATA_DIR}/data/redis:/data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a \"$${APP_FUNKWHALE_REDIS_PASSWORD}\" ping | grep PONG"]
+      test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -71,6 +68,21 @@ services:
       - -c
       - |
         set -eu
+        raw="$${FUNKWHALE_HOSTNAME:-}"
+        case "$$raw" in
+          https://*) scheme=https ;;
+          http://*) scheme=http ;;
+          *) scheme= ;;
+        esac
+        host="$${raw#http://}"
+        host="$${host#https://}"
+        host="$${host%%/*}"
+        host="$$(printf '%s' "$$host" | tr -d '[:space:]')"
+        proto="$$(printf '%s' "$${FUNKWHALE_PROTOCOL:-http}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+        case "$$proto" in http|https) ;; *) proto="$${scheme:-http}" ;; esac
+        [ -n "$$scheme" ] && proto="$$scheme"
+        export FUNKWHALE_HOSTNAME="$$host"
+        export FUNKWHALE_PROTOCOL="$$proto"
         funkwhale-manage migrate --noinput
         funkwhale-manage collectstatic --noinput
         if ! funkwhale-manage shell -c "from django.contrib.auth import get_user_model; import sys; sys.exit(0 if get_user_model().objects.filter(username='umbrel').exists() else 1)"; then
@@ -96,22 +108,41 @@ services:
       - -c
       - |
         set -eu
+        raw="$${FUNKWHALE_HOSTNAME:-}"
+        case "$$raw" in
+          https://*) scheme=https ;;
+          http://*) scheme=http ;;
+          *) scheme= ;;
+        esac
+        host="$${raw#http://}"
+        host="$${host#https://}"
+        host="$${host%%/*}"
+        host="$$(printf '%s' "$$host" | tr -d '[:space:]')"
+        proto="$$(printf '%s' "$${FUNKWHALE_PROTOCOL:-http}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+        case "$$proto" in http|https) ;; *) proto="$${scheme:-http}" ;; esac
+        [ -n "$$scheme" ] && proto="$$scheme"
+        export FUNKWHALE_HOSTNAME="$$host"
+        export FUNKWHALE_PROTOCOL="$$proto"
         add_host() {
-          host="$$1"
-          [ -z "$$host" ] && return 0
-          case "$$host" in
-            \[*\]:*) bare="$${host%:*}" ;;
-            *:*:*) bare="$$host" ;;
-            *:*) bare="$${host%:*}" ;;
-            *) bare="$$host" ;;
+          entry="$$(printf '%s' "$$1" | tr -d '[:space:]')"
+          entry="$${entry#http://}"
+          entry="$${entry#https://}"
+          entry="$${entry%%/*}"
+          [ -z "$$entry" ] && return 0
+          entry="$$(printf '%s' "$$entry" | tr '[:upper:]' '[:lower:]')"
+          case "$$entry" in
+            \[*\]:*) bare="$${entry%:*}" ;;
+            *:*:*) bare="$$entry" ;;
+            *:*) bare="$${entry%:*}" ;;
+            *) bare="$$entry" ;;
           esac
-          export DJANGO_ALLOWED_HOSTS="$${DJANGO_ALLOWED_HOSTS},$${host},$${bare}"
+          export DJANGO_ALLOWED_HOSTS="$${DJANGO_ALLOWED_HOSTS},$$entry,$$bare"
         }
-        add_host "$${FUNKWHALE_HOSTNAME:-}"
+        add_host "$$host"
         old_ifs="$$IFS"
         IFS=,
-        for host in $${FUNKWHALE_EXTRA_ALLOWED_HOSTS:-}; do
-          add_host "$$host"
+        for entry in $${FUNKWHALE_EXTRA_ALLOWED_HOSTS:-}; do
+          add_host "$$entry"
         done
         IFS="$$old_ifs"
         exec /entrypoint.sh gunicorn
@@ -123,7 +154,7 @@ services:
       migrate:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -o /dev/null -H \"Host: $$FUNKWHALE_HOSTNAME\" http://127.0.0.1:5000/api/v2/instance/nodeinfo/2.1/"]
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:5000/api/v2/instance/nodeinfo/2.1/"]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -140,6 +171,27 @@ services:
       MEDIA_ROOT: /srv/funkwhale/data/media
       MUSIC_DIRECTORY_PATH: /music
       NGINX_MAX_BODY_SIZE: 100M
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -eu
+        raw="$${FUNKWHALE_HOSTNAME:-}"
+        case "$$raw" in
+          https://*) scheme=https ;;
+          http://*) scheme=http ;;
+          *) scheme= ;;
+        esac
+        host="$${raw#http://}"
+        host="$${host#https://}"
+        host="$${host%%/*}"
+        host="$$(printf '%s' "$$host" | tr -d '[:space:]')"
+        proto="$$(printf '%s' "$${FUNKWHALE_PROTOCOL:-http}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+        case "$$proto" in http|https) ;; *) proto="$${scheme:-http}" ;; esac
+        [ -n "$$scheme" ] && proto="$$scheme"
+        export FUNKWHALE_HOSTNAME="$$host"
+        export FUNKWHALE_PROTOCOL="$$proto"
+        exec /docker-entrypoint.sh nginx -g "daemon off;"
     volumes:
       - ${APP_DATA_DIR}/data/media:/srv/funkwhale/data/media:ro
       - ${APP_DATA_DIR}/data/static:/usr/share/nginx/html/staticfiles:ro
@@ -154,7 +206,27 @@ services:
     environment:
       <<: *funkwhale-env
       C_FORCE_ROOT: "true"
-    command: ["celery", "--app=funkwhale_api.taskapp", "worker", "--loglevel=INFO", "--concurrency=${CELERYD_CONCURRENCY:-0}"]
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        raw="$${FUNKWHALE_HOSTNAME:-}"
+        case "$$raw" in
+          https://*) scheme=https ;;
+          http://*) scheme=http ;;
+          *) scheme= ;;
+        esac
+        host="$${raw#http://}"
+        host="$${host#https://}"
+        host="$${host%%/*}"
+        host="$$(printf '%s' "$$host" | tr -d '[:space:]')"
+        proto="$$(printf '%s' "$${FUNKWHALE_PROTOCOL:-http}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+        case "$$proto" in http|https) ;; *) proto="$${scheme:-http}" ;; esac
+        [ -n "$$scheme" ] && proto="$$scheme"
+        export FUNKWHALE_HOSTNAME="$$host"
+        export FUNKWHALE_PROTOCOL="$$proto"
+        exec celery --app=funkwhale_api.taskapp worker --loglevel=INFO --concurrency=$${CELERYD_CONCURRENCY:-0}
     volumes:
       - ${APP_DATA_DIR}/data/media:/srv/funkwhale/data/media
       - ${APP_DATA_DIR}/data/music:/music:ro
@@ -167,7 +239,27 @@ services:
     restart: on-failure
     environment:
       <<: *funkwhale-env
-    command: ["celery", "--app=funkwhale_api.taskapp", "beat", "--loglevel=INFO"]
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        raw="$${FUNKWHALE_HOSTNAME:-}"
+        case "$$raw" in
+          https://*) scheme=https ;;
+          http://*) scheme=http ;;
+          *) scheme= ;;
+        esac
+        host="$${raw#http://}"
+        host="$${host#https://}"
+        host="$${host%%/*}"
+        host="$$(printf '%s' "$$host" | tr -d '[:space:]')"
+        proto="$$(printf '%s' "$${FUNKWHALE_PROTOCOL:-http}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+        case "$$proto" in http|https) ;; *) proto="$${scheme:-http}" ;; esac
+        [ -n "$$scheme" ] && proto="$$scheme"
+        export FUNKWHALE_HOSTNAME="$$host"
+        export FUNKWHALE_PROTOCOL="$$proto"
+        exec celery --app=funkwhale_api.taskapp beat --loglevel=INFO
     depends_on:
       migrate:
         condition: service_completed_successfully
