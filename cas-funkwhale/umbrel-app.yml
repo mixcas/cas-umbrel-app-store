@@ -32,7 +32,7 @@ environment:
       Optional. Comma-separated additional hostnames or IPs that should be accepted, such as Tailscale MagicDNS names or LAN/Tailscale IPs, without http:// or https://. Include :port when the address uses a non-default port, for example your-device.tailnet.ts.net:30015. No spaces. Leave empty for the local defaults.
 category: media
 name: Funkwhale
-version: "2.0.18-patch.1"
+version: "2.0.18-patch.2"
 tagline: A platform for all your audio
 icon: https://www.funkwhale.audio/theme/images/icon.svg
 description: >-

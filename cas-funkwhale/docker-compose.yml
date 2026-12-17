@@ -86,6 +86,40 @@ services:
         export FUNKWHALE_HOSTNAME="$$host"
         export FUNKWHALE_PROTOCOL="$$proto"
         funkwhale-manage migrate --noinput
+        marker="/srv/funkwhale/config/last-url"
+        current="$${proto}://$${host}"
+        mkdir -p /srv/funkwhale/config
+        previous=""
+        if [ -f "$$marker" ]; then
+          previous="$$(cat "$$marker")"
+        fi
+        if [ -n "$$previous" ] && [ "$$previous" != "$$current" ]; then
+          echo "Canonical URL changed from $$previous to $$current; migrating federation IDs"
+          OLD_URL="$$previous" NEW_URL="$$current" funkwhale-manage shell -c '
+        import os
+        from urllib.parse import urlsplit
+
+        from django.conf import settings
+        from django.core.management import call_command
+        from django.db.models import Q
+        from funkwhale_api.federation.models import Actor, Domain
+
+        old_url = os.environ["OLD_URL"]
+        new_url = os.environ["NEW_URL"]
+        old_domain = urlsplit(old_url).netloc.lower()
+        new_domain = settings.FEDERATION_HOSTNAME.lower()
+
+        call_command("fix_federation_ids", old_url, new_url, interactive=False, dry_run=False)
+        domain, _ = Domain.objects.get_or_create(name=new_domain)
+        Actor.objects.filter(
+            Q(domain_id=old_domain) | Q(fid__startswith=old_url) | Q(fid__startswith=new_url)
+        ).update(domain=domain)
+        if old_domain != new_domain and not Actor.objects.filter(domain_id=old_domain).exists():
+            Domain.objects.filter(name=old_domain).delete()
+        print("Federation IDs migrated to", new_url)
+        '
+        fi
+        printf '%s\n' "$$current" > "$$marker"
         funkwhale-manage collectstatic --noinput
         if ! funkwhale-manage shell -c "from django.contrib.auth import get_user_model; import sys; sys.exit(0 if get_user_model().objects.filter(username='umbrel').exists() else 1)"; then
           funkwhale-manage fw users create --username umbrel --email umbrel@umbrel.local --superuser
@@ -94,6 +128,7 @@ services:
       - ${APP_DATA_DIR}/data/media:/srv/funkwhale/data/media
       - ${APP_DATA_DIR}/data/static:/srv/funkwhale/data/static
       - ${APP_DATA_DIR}/data/music:/music:ro
+      - ${APP_DATA_DIR}/data/config:/srv/funkwhale/config
     depends_on:
       postgres:
         condition: service_healthy

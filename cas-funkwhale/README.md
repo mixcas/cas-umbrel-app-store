@@ -94,9 +94,39 @@ The `/rest/*` path is whitelisted in Umbrel's app proxy, so Subsonic clients do 
 
 Funkwhale ties its federation IDs to the instance URL. Changing the URL after installation is possible, but it is irreversible for federation data unless you have a database backup. The examples below migrate from `http://umbrel.local:30015` to `https://funkwhale.mydomain.com`. Replace those values with your old and new URLs.
 
+Starting with package version `2.0.18-patch.2`, changing `FUNKWHALE_HOSTNAME` or `FUNKWHALE_PROTOCOL` in Umbrel triggers the migration automatically during the next app restart. The one-shot `migrate` container stores the last canonical URL in `data/config/last-url`; when it changes, it runs the equivalent of `fix_federation_ids`, updates actor domain references, removes the old local domain row, and only then starts the API and workers.
+
+### Automatic migration
+
+1. Make the new domain reach Funkwhale through Cloudflare Tunnel (or another HTTPS reverse proxy). See [Public access with Cloudflare Tunnel](#public-access-with-cloudflare-tunnel).
+2. Back up the database first (recommended):
+   ```sh
+   sudo docker exec cas-funkwhale_postgres_1 pg_dump -U funkwhale -d funkwhale > ~/funkwhale-db-backup.sql
+   ```
+3. In Umbrel → Funkwhale → Settings, set the new values and save:
+   ```yaml
+   FUNKWHALE_HOSTNAME: funkwhale.mydomain.com
+   FUNKWHALE_PROTOCOL: https
+   FUNKWHALE_EXTRA_ALLOWED_HOSTS: umbrel.local:30015,umbrel.my-random-tailscale-domain.ts.net:30015
+   ```
+   No `http://` or `https://` in the hostname values.
+4. Wait for the app to restart. Check the migrate container logs for:
+   ```text
+   Canonical URL changed from http://umbrel.local:30015 to https://funkwhale.mydomain.com; migrating federation IDs
+   ```
+5. Verify:
+   ```sh
+   curl -fsSL 'https://funkwhale.mydomain.com/rest/ping.view?f=json'
+   ```
+   Update clients such as Symfonium to the new server URL.
+
+### Manual migration (fallback / older versions)
+
+Use the manual steps below if the automatic migration fails or if you are recovering an existing installation that predates `2.0.18-patch.2`.
+
 > **Warning:** Back up the database before running commands with `--no-dry-run`. `fix_federation_ids --no-dry-run` modifies federation IDs in the database and is not automatically rollback-safe.
 
-### 1. Back up
+#### 1. Back up
 
 ```sh
 sudo docker exec cas-funkwhale_postgres_1 pg_dump -U funkwhale -d funkwhale > ~/funkwhale-db-backup.sql
@@ -104,7 +134,7 @@ sudo tar czf ~/cas-funkwhale-media-backup.tar.gz \
   -C /home/umbrel/umbrel/app-data/cas-funkwhale data/media data/music
 ```
 
-### 2. Verify the old canonical URL
+#### 2. Verify the old canonical URL
 
 ```sh
 sudo docker exec cas-funkwhale_api_1 sh -c \
@@ -113,7 +143,7 @@ sudo docker exec cas-funkwhale_api_1 sh -c \
 
 This should print the old URL, for example `http://umbrel.local:30015`.
 
-### 3. Configure the tunnel and new settings
+#### 3. Configure the tunnel and new settings
 
 1. Make the new domain reach Funkwhale through Cloudflare Tunnel (or another HTTPS reverse proxy). See [Public access with Cloudflare Tunnel](#public-access-with-cloudflare-tunnel).
 2. In Umbrel → Funkwhale → Settings, set:
@@ -126,7 +156,7 @@ FUNKWHALE_EXTRA_ALLOWED_HOSTS: umbrel.local:30015,umbrel.my-random-tailscale-dom
 
 No `http://` or `https://` in the hostname values. Save and wait for the app to restart.
 
-### 4. Replace federation IDs in the database
+#### 4. Replace federation IDs in the database
 
 Dry run first and check the reported counts:
 
@@ -145,7 +175,7 @@ sudo docker exec cas-funkwhale_api_1 \
   --no-dry-run --no-input
 ```
 
-### 5. Update actor domain references
+#### 5. Update actor domain references
 
 `fix_federation_ids` updates actor `fid` and URL fields but does **not** update `federation_actor.domain_id`. Until the actor domain is updated, Funkwhale may think the local service actor is missing and try to create a duplicate service actor.
 
@@ -168,7 +198,7 @@ print(Domain.objects.filter(name='umbrel.local:30015').delete())
 "
 ```
 
-### 6. If `fix_federation_ids` fails with `duplicate key ... federation_actor_url_key`
+#### 6. If `fix_federation_ids` fails with `duplicate key ... federation_actor_url_key`
 
 After restarting with the new hostname, Funkwhale may create a new `service` actor with the new URL before the migration runs. This leaves two service actors: the old one with the old URL and a new duplicate with the new URL. The `fix_federation_ids` command then fails when updating actor IDs.
 
@@ -228,7 +258,7 @@ sudo docker exec cas-funkwhale_api_1 \
 
 Then finish with [Step 5](#5-update-actor-domain-references).
 
-### 7. Restart and verify
+#### 7. Restart and verify
 
 Restart Funkwhale from the Umbrel UI, then verify:
 
