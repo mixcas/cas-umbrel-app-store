@@ -166,11 +166,12 @@ function hostTokens(value) {
     .map((token) => token.trim())
     .filter(Boolean)
     .map((token) => {
-      if (token.includes("$")) return null;
       let candidate = token.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, "");
       const at = candidate.lastIndexOf("@");
       if (at !== -1) candidate = candidate.slice(at + 1);
-      return hostnameFromAuthority(candidate);
+      const host = hostnameFromAuthority(candidate);
+      if (!host || host.includes("$")) return null;
+      return host;
     })
     .filter(Boolean);
 }
@@ -286,7 +287,7 @@ function shellScriptBlocks(value) {
   return blocks;
 }
 
-function extractPythonBlocks(script) {
+function extractManageShellBlocks(script) {
   const blocks = [];
   const commandPattern =
     /(?:^|[\s;&|()])(?:[A-Za-z0-9_.-]*manage(?:\.py)?|(?:\S*\/)?python3?\s+[^\s;&|()]*manage(?:\.py)?)\s+shell\s+-c\s+/g;
@@ -364,7 +365,7 @@ function checkServiceScripts(app, service, config, file) {
       );
     }
 
-    extractPythonBlocks(unescaped).forEach((code, index) => {
+    extractManageShellBlocks(unescaped).forEach((code, index) => {
       const result = spawnSync(
         "python3",
         [
@@ -415,7 +416,7 @@ function checkApp(app) {
   }
 }
 
-function gitLines(args) {
+function gitLines(args, failureMessage) {
   try {
     return execFileSync("git", ["-C", root, ...args], { encoding: "utf8" })
       .split(/\r?\n/)
@@ -425,18 +426,50 @@ function gitLines(args) {
     addIssue(
       "git.base-ref",
       ".",
-      `Could not compare changed files against base ref \`${options.baseRef}\`: ${error.message}`,
+      failureMessage ||
+        `Could not compare changed files against base ref \`${options.baseRef}\`: ${error.message}`,
     );
     return null;
   }
 }
 
-function manifestVersionAtBase(app) {
+function changedFilesAgainstBase() {
+  let mergeBase;
+  try {
+    mergeBase = execFileSync(
+      "git",
+      ["-C", root, "merge-base", options.baseRef, "HEAD"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    ).trim();
+  } catch (error) {
+    addIssue(
+      "git.base-ref",
+      ".",
+      `Could not resolve a merge base for \`${options.baseRef}\`: ${error.message}`,
+    );
+    return null;
+  }
+
+  const changed = gitLines(["diff", "--name-only", mergeBase]);
+  if (!changed) return null;
+  const untracked = gitLines(
+    ["ls-files", "--others", "--exclude-standard"],
+    "Could not list untracked files for the version bump check.",
+  );
+  if (!untracked) return null;
+
+  return {
+    files: [...new Set([...changed, ...untracked])].sort(),
+    mergeBase,
+  };
+}
+
+function manifestVersionAtBase(app, ref) {
   let content;
   try {
     content = execFileSync(
       "git",
-      ["-C", root, "show", `${options.baseRef}:${app}/umbrel-app.yml`],
+      ["-C", root, "show", `${ref}:${app}/umbrel-app.yml`],
       { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
     );
   } catch {
@@ -450,7 +483,7 @@ function manifestVersionAtBase(app) {
     addIssue(
       "version.base-manifest",
       `${app}/umbrel-app.yml`,
-      `Could not parse ${app}/umbrel-app.yml at ${options.baseRef}: ${error.message}`,
+      `Could not parse ${app}/umbrel-app.yml at ${ref}: ${error.message}`,
     );
     return null;
   }
@@ -462,11 +495,11 @@ function checkVersionBumps() {
     return;
   }
 
-  const changedFiles = gitLines(["diff", "--name-only", options.baseRef]);
-  if (!changedFiles) return;
+  const base = changedFilesAgainstBase();
+  if (!base) return;
 
   const filesByApp = new Map();
-  for (const file of changedFiles) {
+  for (const file of base.files) {
     const [app, ...relativeParts] = file.split("/");
     if (relativeParts.length === 0 || !appDirs.includes(app)) continue;
     if (relativeParts.join("/") === "README.md") continue;
@@ -476,7 +509,7 @@ function checkVersionBumps() {
   }
 
   for (const [app, files] of filesByApp) {
-    const baseVersion = manifestVersionAtBase(app);
+    const baseVersion = manifestVersionAtBase(app, base.mergeBase);
     if (baseVersion === null) continue;
 
     let currentManifest;
