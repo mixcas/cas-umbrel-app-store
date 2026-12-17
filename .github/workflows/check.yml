@@ -1,0 +1,60 @@
+name: Check apps
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check-apps:
+    name: Check apps
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout store
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Clone umbrel-apps
+        run: git clone --depth 1 https://github.com/getumbrel/umbrel-apps.git "$RUNNER_TEMP/umbrel-apps"
+
+      - name: Install umbrel-apps dependencies
+        run: npm ci --ignore-scripts
+        working-directory: ${{ runner.temp }}/umbrel-apps
+
+      - name: Resolve base ref
+        id: base
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          else
+            base="${{ github.event.before }}"
+            if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
+              if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+                base="$(git rev-parse HEAD~1)"
+              elif git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+                base="$(git rev-parse HEAD^)"
+              else
+                base=""
+              fi
+            fi
+          fi
+          echo "ref=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Check apps
+        env:
+          UMBREL_APPS_DIR: ${{ runner.temp }}/umbrel-apps
+          CHECK_BASE_REF: ${{ steps.base.outputs.ref }}
+        run: scripts/check-store.sh

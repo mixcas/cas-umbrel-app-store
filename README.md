@@ -15,7 +15,7 @@ Add this repository to umbrelOS as a community app store:
 
 | App ID | App | Description | Status |
 | --- | --- | --- | --- |
-| `cas-funkwhale` | Funkwhale | A platform for all your audio — listen to music and podcasts from your browser or compatible apps. | Experimental — not yet tested on a real Umbrel environment. |
+| `cas-funkwhale` | Funkwhale | A platform for all your audio — listen to music and podcasts from your browser or compatible apps. | Tested on Umbrel. |
 
 ## For maintainers
 
