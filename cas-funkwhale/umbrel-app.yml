@@ -1,20 +1,64 @@
-manifestVersion: 1.1
+manifestVersion: 1
 id: cas-funkwhale
+storage:
+  dataRoot: data
+environment:
+  - name: FUNKWHALE_HOSTNAME
+    services:
+      - api
+      - celeryworker
+      - celerybeat
+      - migrate
+      - front
+    note: >-
+      Optional. Hostname (and non-default port) users open Funkwhale with, without http:// or https://. Leave empty for your Umbrel hostname and app port. Set before first launch for Cloudflare Tunnel or Tailscale; it becomes the pod's identity and can't be changed later.
+  - name: FUNKWHALE_PROTOCOL
+    services:
+      - api
+      - celeryworker
+      - celerybeat
+      - migrate
+      - front
+    default: "http"
+    options:
+      - "http"
+      - "https"
+    note: >-
+      Optional. Use http for local Umbrel access, or https when Funkwhale is reached through an HTTPS reverse proxy such as Cloudflare Tunnel. Leave at http for the default local URL.
+  - name: FUNKWHALE_EXTRA_ALLOWED_HOSTS
+    services:
+      - api
+    note: >-
+      Optional. Comma-separated additional hostnames or IPs that should be accepted, such as Tailscale MagicDNS names or LAN/Tailscale IPs. Include :port when the address uses a non-default port, for example your-device.tailnet.ts.net:30015. No spaces. Leave empty for the local defaults.
 category: media
 name: Funkwhale
-version: "1.4.0"
+version: "2.0.18"
 tagline: A platform for all your audio
 icon: https://www.funkwhale.audio/theme/images/icon.svg
 description: >-
-  Listen to your music and podcasts from your web browser, or a wide range of compatible apps for every platform. This includes the Subsonic client of your choice and your favourite podcast app. 
+  First launch: open Funkwhale from Umbrel and sign in with the account shown in Umbrel (username umbrel and the app password). The database, static files and admin account are created automatically on first start, which can take a minute.
 
-  For music lovers. Access your personal music collection from anywhere. Funkwhale supports advanced sharing features to promote Freely licensed content. 
 
-  For artists and podcasters. Publish your music and podcasts on Funkwhale. Let people follow your releases or subscribe to your podcast in their favorite podcatcher. 
+  Accessing over a custom domain or Tailscale? Before first launch, open Funkwhale's app settings and set FUNKWHALE_HOSTNAME to the address users will open (for example funkwhale.example.com or your-device.tailnet.ts.net:30015) and set FUNKWHALE_PROTOCOL to https when using HTTPS. The hostname becomes part of the pod's identity and changing it later breaks federation. Use FUNKWHALE_EXTRA_ALLOWED_HOSTS for extra comma-separated addresses (include :port for non-default ports). The default local address is http://umbrel.local:30015.
 
-  Decentralized & Federated. Content can be shared across instances, or moderated to restrict bad actors. The network is not tied to any corporation or entity, so you have total independence. 
 
-  Community-driven. Free software build by the community using standard protocols and open-source technology. No third-party analytics. No tracking. No ads. You are in control. 
+  Upload music through the Funkwhale web interface. Funkwhale's own login protects the app, and Umbrel login stays enabled by default while federation and Subsonic endpoints are reachable for clients.
+
+
+  Listen to your music and podcasts from your web browser, or a wide range of compatible apps for every platform. This includes the Subsonic client of your choice and your favourite podcast app.
+
+
+  For music lovers. Access your personal music collection from anywhere. Funkwhale supports advanced sharing features to promote Freely licensed content.
+
+
+  For artists and podcasters. Publish your music and podcasts on Funkwhale. Let people follow your releases or subscribe to your podcast in their favorite podcatcher.
+
+
+  Decentralized & Federated. Content can be shared across instances, or moderated to restrict bad actors. The network is not tied to any corporation or entity, so you have total independence.
+
+
+  Community-driven. Free software built by the community using standard protocols and open-source technology. No third-party analytics. No tracking. No ads. You are in control.
+releaseNotes: ""
 developer: Funkwhale
 website: https://www.funkwhale.audio/
 dependencies: []
@@ -24,7 +68,8 @@ port: 30015
 gallery:
   - https://www.funkwhale.audio/theme/images/screenshot.png
 path: ""
-deterministicPassword: false
-torOnly: false
-releaseNotes: >-
-  Full release notes are found at https://docs.funkwhale.audio/changelog.html
+defaultUsername: "umbrel"
+defaultPassword: ""
+deterministicPassword: true
+submitter: mixcas
+submission: https://github.com/mixcas/cas-umbrel-app-store
